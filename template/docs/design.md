@@ -43,7 +43,7 @@
 ## 治理
 - 負責人、備援人、處理的資料與出問題時的做法記在 `OWNER.md`。
 - 只留大架構：工具卡、發版檢查清單、維護手冊。不寫各公司不同的政策或登記流程，公司另有規定時以公司為準。
-- 每次發版依 `docs/security-checklist.md` 勾選；CI 自動做測試、`uv lock --check`、`pip-audit` 與打包驗證。
+- 每次發版依 `docs/security-checklist.md` 勾選；CI 自動做測試、`uv lock --check` 與打包驗證；弱點檢查的做法見維護手冊「弱點檢查」。
 - 發布權限：版本標籤設為受保護，只有負責人能建立 Release。
 
 ## 待確認

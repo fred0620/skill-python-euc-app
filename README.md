@@ -5,7 +5,7 @@
 - **可攜**：同事不用裝 Python，解壓後雙擊 `run.bat`。uv、Python、套件都放在工具資料夾內。
 - **安全**：只在本機執行；本機服務擋 DNS rebinding 與跨站請求；日誌不記資料；發布包用白名單、不含資料。
 - **好換版**：新版 ZIP 放進資料夾、雙擊 `run.bat` 就換好，舊版保留可 `rollback`；使用者資料在 `workspace`，換版不會動到。
-- **好接手**：固定的工具卡、維護手冊、發版檢查清單，GitLab CI 自動測試、弱點檢查、打包與 Release。
+- **好接手**：固定的工具卡、維護手冊、發版檢查清單，GitLab CI 自動測試、打包與 Release。
 
 整理自實際專案的做法與踩過的坑，每個決定的原因寫在 `references/`。
 
@@ -18,6 +18,7 @@ references/
   windows-pitfalls.md       封鎖、換行、編碼、批次檔、Proxy 等實際踩過的坑
   security.md               本機服務、上傳、Excel 輸出的資安做法與程式片段
   governance.md             只留大架構的治理：文件、版本號、CI、例行節奏
+  ci.md                     CI 與弱點檢查：先問公司什麼、依答案怎麼做
 scripts/
   new_project.py            用 template/ 建立新專案
 template/                   專案骨架（Flask 本機網頁工具，含測試、CI、文件與示意圖）
@@ -54,7 +55,8 @@ bash run.sh            # Windows：雙擊 run.bat
 | 不記資料內容的日誌 | `app/<package>/logs.py` |
 | 白名單打包、附 Windows 離線套件、CHANGELOG 檢查 | `scripts/build_release.py` |
 | 換版說明的示意圖（黑白灰 SVG） | `scripts/make_manual_figures.py` |
-| 測試、`uv lock --check`、`pip-audit`、Release | `.gitlab-ci.yml` |
+| 測試、`uv lock --check`、打包、Release | `.gitlab-ci.yml`、`scripts/ci_env.sh`、`scripts/publish_release.py` |
+| 弱點檢查（發版前與每月在本機執行） | `scripts/audit.py` |
 | 工具卡、維護手冊、發版檢查清單、使用手冊、換版說明 | `OWNER.md`、`docs/` |
 
 ## 限制

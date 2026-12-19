@@ -34,8 +34,9 @@ description: 為業務端個人開發、給同事在自己電腦上用的 Python
 
    會複製 `template/`、替換名稱、產生 `uv.lock`、示意圖與使用手冊 HTML。
 3. 跑 `uv run --project app pytest tests`，確認骨架正常。
-4. 在 `app/<package>/server.py` 的「功能」區塊加上這個工具的 API，前端改 `app/<package>/web/`。需要的套件用 `uv add --project app 套件` 加入，並加進 `__main__.py` 的 doctor 檢查。
-5. 填寫標「待填」的地方：`OWNER.md`、`README.md`、`docs/design.md` 前半、`docs/user-guide.md` 第 2 節。
+4. 照 `references/ci.md` 決定 CI 與弱點檢查。不要猜公司 component 的名稱與 inputs；使用者不知道時先用範本預設，並標明待確認。
+5. 在 `app/<package>/server.py` 的「功能」區塊加上這個工具的 API，前端改 `app/<package>/web/`。需要的套件用 `uv add --project app 套件` 加入，並加進 `__main__.py` 的 doctor 檢查。
+6. 填寫標「待填」的地方：`OWNER.md`、`README.md`、`docs/design.md` 前半、`docs/user-guide.md` 第 2 節。
 
 ### B. 改造既有專案
 
@@ -68,7 +69,8 @@ description: 為業務端個人開發、給同事在自己電腦上用的 Python
 | 了解每個設計決定的原因 | `references/architecture.md` |
 | Windows 上會遇到的坑（封鎖、編碼、換行、Proxy） | `references/windows-pitfalls.md` |
 | 本機服務、上傳、Excel 輸出的資安做法與程式片段 | `references/security.md` |
-| 工具卡、檢查清單、版本號、CI 與發版節奏 | `references/governance.md` |
+| CI、弱點檢查、要問公司的事 | `references/ci.md` |
+| 工具卡、檢查清單、版本號、發版節奏 | `references/governance.md` |
 | 專案骨架本身 | `template/` |
 
 ## 交付前檢查

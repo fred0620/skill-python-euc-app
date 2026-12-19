@@ -77,7 +77,7 @@ def check_id(value: str) -> str:
 
 ## 8. 套件與發布
 
-- `uv.lock` 鎖版本；CI 跑 `uv lock --check` 與 `pip-audit`，打標籤時弱點檢查不過就不能發布。
+- `uv.lock` 鎖版本；CI 跑 `uv lock --check`；弱點檢查的做法依公司決定，見 `ci.md`。
 - 讀取外部檔案（PDF、Excel、圖片）的套件最需要跟上更新。
 - 選套件時看授權，避開 AGPL 這類會影響公司使用的授權。
 - 下載 uv 時比對官方 SHA256；發布包用白名單打包。
