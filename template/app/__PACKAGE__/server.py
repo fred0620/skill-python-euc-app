@@ -3,7 +3,8 @@
 已經內建、新增功能時要維持的：
 - 只接受 Host 為本機的請求（擋 DNS rebinding），/api/ 擋跨站請求（擋 CSRF）。
 - 回應加安全標頭；錯誤只回一般訊息，細節寫進 workspace/logs。
-- 頁面全部關閉後自動結束；已經開著時再啟動，只開啟原本的頁面。
+- 頁面全部關閉後自動結束（頁面保持一條 /api/live 連線，瀏覽器關掉時連線會斷）；
+  已經開著時再啟動，只開啟原本的頁面。
 新增 API 時放在「功能」區塊，使用者資料只寫到 paths 定義的位置。
 """
 from __future__ import annotations
@@ -20,7 +21,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, request, send_from_directory
+from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from . import __version__, logs, paths
@@ -31,7 +32,8 @@ WEB = Path(__file__).resolve().parent / "web"
 MAX_CLIENTS = 50
 PORT_RANGE = 20
 CLOSE_GRACE_SECONDS = 8          # 容許重新整理頁面，不會誤關
-CLIENT_TIMEOUT_SECONDS = 1800    # 瀏覽器當掉、沒通知就消失時的上限
+LIVE_PING_SECONDS = 5            # 頁面連線的保持訊號間隔；瀏覽器關掉後最晚這麼久會發現
+CLIENT_TIMEOUT_SECONDS = 180     # 沒有保持連線、只靠 heartbeat 的頁面，多久沒消息就當作已關閉
 NO_CLIENT_TIMEOUT_SECONDS = 600  # 啟動後一直沒有開啟頁面
 WATCH_SECONDS = 2
 SLEEP_GAP_SECONDS = 30           # 檢查間隔突然變長，代表電腦剛從睡眠醒來
@@ -46,6 +48,7 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 300 * 1024 * 1024
 
 _clients: dict[str, float] = {}
+_live: dict[str, int] = {}        # 保持連線中的頁面 → 連線數
 _clients_lock = threading.Lock()
 _jobs: dict[str, dict] = {}       # 背景工作；有未完成的工作時不會自動結束
 
@@ -178,6 +181,42 @@ def heartbeat():
     return jsonify({"ok": True})
 
 
+@app.get("/api/live")
+def live():
+    """頁面開著時保持一條連線（Server-Sent Events）。
+
+    瀏覽器整個關掉、當掉或直接結束時，頁面來不及通知 /api/bye，但這條連線一定會斷：
+    下一次送保持訊號時寫入失敗，就知道這個頁面已經不在了。背景分頁的計時器會被瀏覽器放慢，
+    連線不會，所以不靠 heartbeat 判斷。"""
+    client = request.args.get("client", "")
+    if not re.fullmatch(r"[\w\-]{1,64}", client):
+        raise ValueError("連線代號不正確")
+    with _clients_lock:
+        if client not in _clients and len(_clients) >= MAX_CLIENTS:
+            return _error("開啟的頁面太多，請關閉一些分頁", 429)
+        _clients[client] = time.time()
+        _live[client] = _live.get(client, 0) + 1
+
+    def stream():
+        try:
+            yield "retry: 3000\n\n"
+            while True:
+                time.sleep(LIVE_PING_SECONDS)
+                yield ": ping\n\n"
+                with _clients_lock:
+                    _clients[client] = time.time()
+        finally:  # 連線斷了（頁面關閉、瀏覽器結束）
+            with _clients_lock:
+                if client in _live:
+                    _live[client] -= 1
+                    if _live[client] <= 0:
+                        del _live[client]
+                        _clients.pop(client, None)
+
+    return Response(stream(), mimetype="text/event-stream",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
 @app.post("/api/bye")
 def bye():
     with _clients_lock:
@@ -222,7 +261,7 @@ def _watch_clients() -> None:
                 for client in _clients:
                     _clients[client] = now
             for client, seen in list(_clients.items()):
-                if now - seen > CLIENT_TIMEOUT_SECONDS:
+                if client not in _live and now - seen > CLIENT_TIMEOUT_SECONDS:
                     del _clients[client]
             seen_client = seen_client or bool(_clients)
             active = bool(_clients)

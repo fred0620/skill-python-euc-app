@@ -6,15 +6,19 @@
 #   run.bat version             顯示版本
 #   run.bat update              安裝資料夾裡的新版 ZIP
 #
-# 更新方式：從 GitLab Release 下載 __APP_SLUG__-版本.zip，不用解壓，放進這個資料夾，
-# 雙擊 run.bat 就會詢問要不要安裝。程式不會連網檢查新版。
+# 更新方式：從 GitLab Release 下載 __APP_SLUG__-版本.zip 和 SHA256SUMS.txt，不用解壓，放進這個資料夾，
+# 雙擊 run.bat 就會核對檔案並詢問要不要安裝。核對不符的 ZIP 不會安裝。程式不會連網檢查新版。
 #   run.bat rollback            退回上一版（再執行一次就回到新版）
-#   加上 --no-update 可以跳過開啟前的新版檢查
+#   加上 --no-update 可以跳過開啟前的新版檢查；update 加上 --yes 不詢問直接安裝（批次部署與自動測試用）
 #
 # 資料夾分工：app\ 是程式，更新時整包換掉；workspace\ 是使用者資料，更新不會動；
 # runtime\ 放 uv、Python 和套件，壞掉時可以整個刪掉，下次啟動會重建。
 # 全部都在這個資料夾內，不會安裝到系統 Python，也不會改動 PATH。
 $ErrorActionPreference = "Stop"
+# 從 PowerShell 7 的視窗執行時，會繼承 7 的模組路徑，5.1 會載入不相容的模組（例如找不到 Get-FileHash）
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\' }) -join ';'
+}
 $ProgressPreference = "SilentlyContinue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -47,8 +51,11 @@ $env:UV_NO_PROGRESS = "1"
 
 $rest = @()
 $skipUpdate = $false
+$assumeYes = $false
 foreach ($arg in $args) {
-    if ($arg -eq "--no-update") { $skipUpdate = $true } else { $rest += $arg }
+    if ($arg -eq "--no-update") { $skipUpdate = $true }
+    elseif ($arg -eq "--yes") { $assumeYes = $true }
+    else { $rest += $arg }
 }
 $command = if ($rest.Count -gt 0) { [string]$rest[0] } else { "" }
 $interactive = ($command -eq "")    # 雙擊開啟時才暫停顯示錯誤，指令列批次不會卡住
@@ -92,14 +99,22 @@ function Install-Update([string]$version, [string]$zipPath) {
     if (-not $newApp) { throw "ZIP 內容不完整，找不到 app 資料夾" }
     if ((Get-AppVersion $newApp.FullName) -ne $version) { throw "ZIP 裡的版本和檔名不符" }
 
-    # 先把舊版改名保留，新版到位後才算完成；中途失敗就換回原狀
+    # 先把舊版改名保留，新版到位後才算完成；中途失敗就換回原狀。
+    # 原本的 app.old 先移到 updates 裡，失敗時放回去，不會因為一次失敗的更新就失去可以退回的版本
     $old = Join-Path $Root "app.old"
-    Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
-    Rename-WithRetry $AppDir "app.old"
+    $previous = Join-Path $updates "app.old.previous"
+    if (Test-Path -LiteralPath $old) { Move-Item -LiteralPath $old -Destination $previous }
+    try {
+        Rename-WithRetry $AppDir "app.old"
+    } catch {
+        if (Test-Path -LiteralPath $previous) { Move-Item -LiteralPath $previous -Destination $old }
+        throw
+    }
     try {
         Move-Item -LiteralPath $newApp.FullName -Destination (Join-Path $Root "app")
     } catch {
         Rename-WithRetry $old "app"
+        if (Test-Path -LiteralPath $previous) { Move-Item -LiteralPath $previous -Destination $old }
         throw
     }
     foreach ($name in @("run.bat", "run.sh")) {
@@ -126,9 +141,31 @@ function Find-Update([bool]$report) {
         }
     }
     if (-not $best -and $report) {
-        Write-Host "沒有找到新版。把 GitLab Release 下載的 __APP_SLUG__-版本.zip 放進這個資料夾，再執行一次。"
+        Write-Host "沒有找到新版。把 GitLab Release 下載的 __APP_SLUG__-版本.zip 和 SHA256SUMS.txt 放進這個資料夾，再執行一次。"
     }
     return $best
+}
+
+# 核對 ZIP 和 Release 頁上的 SHA256SUMS.txt。擋下載不完整、拿錯檔案，或被改名冒充的 ZIP。
+# 瀏覽器重複下載時會變成 SHA256SUMS (1).txt，所以每一份都找。
+function Test-UpdateChecksum([string]$zipPath) {
+    $name = Split-Path $zipPath -Leaf
+    $expected = @()
+    foreach ($sums in Get-ChildItem -LiteralPath $Root -Filter "SHA256SUMS*.txt" -File) {
+        foreach ($line in Get-Content -LiteralPath $sums.FullName) {
+            if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$' -and $Matches[2] -eq $name) {
+                $expected += $Matches[1].ToLower()
+            }
+        }
+    }
+    if ($expected.Count -eq 0) {
+        throw "找不到 $name 的核對資料。請從同一個 Release 頁下載 SHA256SUMS.txt，和 ZIP 放在一起"
+    }
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLower()
+    if ($expected -notcontains $actual) {  # 重複下載時有多份核對檔，任一份相符即可
+        throw "$name 和 SHA256SUMS.txt 對不上，檔案可能不完整或不是正式發布的版本，請重新下載"
+    }
+    return $actual
 }
 
 # 回傳 $true 代表已經換成新版，要改由新版的啟動程式繼續
@@ -137,8 +174,17 @@ function Update-App([bool]$report) {
     if (-not $update) { return $false }
     Write-Host ""
     Write-Host "找到新版本 $($update.version)（目前 $(Get-AppVersion $AppDir)）" -ForegroundColor Cyan
-    $answer = Read-Host "要現在更新嗎？workspace 裡的資料不會受影響 [Y/n]"
-    if ($answer -match '^(n|no|否)$') { return $false }
+    try {
+        $digest = Test-UpdateChecksum $update.path
+    } catch {
+        Write-Host "不會安裝這個版本：$($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    }
+    Write-Host "檔案核對相符（SHA256 $digest）" -ForegroundColor DarkGray
+    if (-not $assumeYes) {
+        $answer = Read-Host "要現在更新嗎？workspace 裡的資料不會受影響 [Y/n]"
+        if ($answer -match '^(n|no|否)$') { return $false }
+    }
     try {
         Install-Update $update.version $update.path | Out-Null  # 有些指令會輸出物件，不能混進回傳值
         Remove-Item -LiteralPath $update.path -ErrorAction SilentlyContinue
@@ -157,10 +203,24 @@ function Invoke-Rollback {
     $from = Get-AppVersion $AppDir
     $to = Get-AppVersion $old
     $temp = "app.swap"
-    Remove-Item -Recurse -Force (Join-Path $Root $temp) -ErrorAction SilentlyContinue
+    $swap = Join-Path $Root $temp
+    Remove-Item -Recurse -Force $swap -ErrorAction SilentlyContinue
     Rename-WithRetry $AppDir $temp
-    Rename-WithRetry $old "app"
-    Rename-WithRetry (Join-Path $Root $temp) "app.old"
+    try {
+        Rename-WithRetry $old "app"
+    } catch {
+        # 上一版換不上來時，把目前版本放回 app，否則 run.bat 會找不到啟動程式
+        $reason = $_.Exception.Message
+        Rename-WithRetry $swap "app"
+        Stop-WithMessage "無法退回（app.old 可能被其他程式開著），已維持目前版本：$reason"
+    }
+    try {
+        Rename-WithRetry $swap "app.old"
+    } catch {
+        # 已經退回成功，只是目前版本留在 app.swap；下次退回前要先改名
+        Write-Host "已退回，但目前版本留在 app.swap，沒有改名成 app.old。下次要回到 $from 時，請先把 app.swap 改名為 app.old。" -ForegroundColor Yellow
+        return
+    }
     Write-Host "已從 $from 退回 $to。再執行一次 run.bat rollback 可以回到 $from。" -ForegroundColor Green
 }
 
@@ -187,12 +247,27 @@ function Install-Uv {
     Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue
 }
 
+# 環境的 Python 版本是否符合 app\.python-version（只比主要與次要版本，例如 3.12）
+function Test-VenvPython {
+    $wanted = (Get-Content (Join-Path $AppDir ".python-version") | Select-Object -First 1).Trim()
+    $config = Join-Path $venv "pyvenv.cfg"
+    if (-not (Test-Path $config)) { return $true }  # 看不出版本時沿用，套件安裝失敗會再提示
+    $line = Select-String -Path $config -Pattern '^version_info\s*=\s*(\d+\.\d+)' | Select-Object -First 1
+    if (-not $line) { return $true }
+    return $line.Matches[0].Groups[1].Value -eq (($wanted -split '\.')[0..1] -join '.')
+}
+
 function Initialize-Environment {
     if (-not (Test-Path $uv)) { Install-Uv }
     $ErrorActionPreference = "Continue"  # uv 把進度寫到 stderr，不能當成錯誤
     if (Test-Path $python) {
         & $python -c "pass" 2>$null
         if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force $venv -ErrorAction SilentlyContinue }  # 資料夾搬過位置
+    }
+    if ((Test-Path $python) -and -not (Test-VenvPython)) {
+        # 新版改了 Python 版本：離線套件是照新版本下載的，裝不進舊環境，重建
+        Write-Host "這一版改用不同的 Python 版本，正在重建環境..."
+        Remove-Item -Recurse -Force $venv -ErrorAction SilentlyContinue
     }
     if (-not (Test-Path $python)) { Write-Host "正在準備 Python 與套件，第一次約需 1 到 3 分鐘..." }
 
@@ -235,7 +310,8 @@ if ($interactive -and -not $skipUpdate) {
 }
 
 Initialize-Environment
-& $python -m __PACKAGE__ @rest
+# -P：不把目前資料夾加進模組搜尋路徑，資料夾裡的同名 .py 不會被誤載入
+& $python -P -m __PACKAGE__ @rest
 $code = $LASTEXITCODE
 if ($code -ne 0 -and $interactive) { Read-Host "按 Enter 關閉" | Out-Null }
 exit $code

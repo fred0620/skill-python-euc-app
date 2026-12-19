@@ -1,3 +1,4 @@
+# 資料夾規則前面加 /，只忽略最外層；app/examples/workspace/ 的起始資料要進版控
 # 開發環境
 .venv/
 __pycache__/
@@ -5,17 +6,17 @@ __pycache__/
 .pytest_cache/
 .uv-cache/
 # 執行環境與換版暫存（自動產生）
-runtime/
-app.old/
-app.swap/
-app.new/
-updates/
+/runtime/
+/app.old/
+/app.swap/
+/app.new/
+/updates/
 # 打包產物
-dist/
-app/wheels/
+/dist/
+/app/wheels/
 *.zip
 # 使用者資料一律不進版控
-workspace/
+/workspace/
 # 真實資料常見的格式，需要放範例時用 !app/examples/... 例外開放
 *.xlsx
 *.xls

@@ -32,11 +32,22 @@ async function heartbeat() {
     if (heartbeatFailures === 2) toast("工具已經關閉。請重新執行 run.bat，再重新整理這個頁面。", true);
   }
 }
+/* 主要靠保持連線判斷：瀏覽器整個關掉時連線會斷，工具幾秒內就會發現並結束。heartbeat 是備援。 */
+let liveSource = null;
+function openLive() {
+  if (!window.EventSource || liveSource) return;
+  liveSource = new EventSource(`/api/live?client=${encodeURIComponent(clientId)}`);
+}
 function watchConnection() {
+  openLive();
   heartbeat();
   setInterval(heartbeat, 15000);
-  window.addEventListener("pagehide", () => navigator.sendBeacon(`/api/bye?client=${encodeURIComponent(clientId)}`));
-  window.addEventListener("pageshow", (event) => { if (event.persisted) heartbeat(); });
+  window.addEventListener("pagehide", () => {
+    liveSource?.close();
+    liveSource = null;
+    navigator.sendBeacon(`/api/bye?client=${encodeURIComponent(clientId)}`);
+  });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) { openLive(); heartbeat(); } });
 }
 
 /* ---------- 範例功能：換成工具真正的功能 ---------- */

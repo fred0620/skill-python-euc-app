@@ -41,3 +41,10 @@ def test_only_known_guides_are_served():
         assert client.get(f"/docs/{quote(name)}").status_code == 200, name
     assert client.get("/docs/pyproject.toml").status_code == 404
     assert client.get("/docs/..%2Fpyproject.toml").status_code == 404
+
+
+def test_live_connection_rejects_bad_client_id():
+    """頁面保持連線用的 /api/live 也要檢查代號，不能被拿來塞爆連線清單。"""
+    client = server.app.test_client()
+    assert client.get("/api/live?client=../x").status_code == 400
+    assert client.get("/api/live?client=a", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403

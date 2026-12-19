@@ -1,0 +1,6 @@
+# 這個 repo 沒有 template/.gitattributes（改名為 dot_gitattributes），換行規則放在這裡。
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf

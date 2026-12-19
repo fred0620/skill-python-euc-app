@@ -121,10 +121,12 @@ def update_steps() -> None:
     f.line(x + 12, 96, x + width - 12, 96)
     f.text(x + 24, 122, "__APP_NAME__ 0.2.1", 14, 700)
     f.text(x + 24, 142, "最新版本", 11, fill=FAINT)
-    f.rect(x + 24, 160, width - 48, 34, stroke=GREEN, width=1.5)
-    f.file(x + 34, 168, GREEN, "ZIP")
-    f.text(x + 56, 182, "__APP_SLUG__-0.2.1.zip", 12, 700, GREEN)
-    f.lines(x + width / 2, 262, ["在公司 GitLab 專案頁", "下載 ZIP，不用解壓"], anchor="middle")
+    f.rect(x + 24, 152, width - 48, 62, stroke=GREEN, width=1.5)
+    f.file(x + 34, 160, GREEN, "ZIP")
+    f.text(x + 56, 174, "__APP_SLUG__-0.2.1.zip", 12, 700, GREEN)
+    f.file(x + 34, 186, GREEN, "TXT")
+    f.text(x + 56, 200, "SHA256SUMS.txt", 12, 700, GREEN)
+    f.lines(x + width / 2, 262, ["在公司 GitLab 專案頁", "下載這兩個檔案，不用解壓"], anchor="middle")
 
     # 2. 工具資料夾
     x = panels[1]
@@ -133,8 +135,9 @@ def update_steps() -> None:
     f.line(x + 12, 92, x + width - 12, 92)
     for row, (kind, name) in enumerate((("folder", "app"), ("folder", "runtime"), ("folder", "workspace"),
                                         ("file", "run.bat"))):
-        f.entry(x + 24, 116 + row * 24, kind, name)
-    f.entry(x + 24, 212, "zip", "__APP_SLUG__-0.2.1.zip", color=GREEN, weight=700)
+        f.entry(x + 24, 110 + row * 21, kind, name)
+    f.entry(x + 24, 196, "zip", "__APP_SLUG__-0.2.1.zip", color=GREEN, weight=700)
+    f.entry(x + 24, 217, "file", "SHA256SUMS.txt", color=GREEN, weight=700)
     f.lines(x + width / 2, 262, ["和 run.bat 放在同一層", "其他東西都不用動"], anchor="middle")
 
     # 3. 黑色視窗
@@ -143,7 +146,7 @@ def update_steps() -> None:
     f.line(x + 12, 80, x + width - 12, 80, RULE)
     for dot in range(3):
         f.add(f'<circle cx="{x + 24 + dot * 10}" cy="70" r="3" fill="{RULE}"/>')
-    console = ["找到新版本 0.2.1", "（目前 0.2.0）", "要現在更新嗎？[Y/n]"]
+    console = ["找到新版本 0.2.1", "檔案核對相符", "要現在更新嗎？[Y/n]"]
     for row, value in enumerate(console):
         f.text(x + 22, 104 + row * 20, value, 12, fill=INK, font=MONO)
     f.text(x + 22, 164, "按 Enter", 12, 700, GREEN, font=MONO)
