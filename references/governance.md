@@ -17,7 +17,7 @@
 | `docs/update-guide.md` | 使用者 | 解除封鎖、更新、退回、手動更新，配示意圖 |
 | `docs/design.md` | 接手的人 | 為什麼這樣做。改變決策時更新 |
 | `docs/maintain.md` | 接手的人 | 建環境、測試、發版、升級套件。照做一次就能發版 |
-| `docs/security-checklist.md` | 發版的人 | 8 項發版前一定要確認的事，其中 4 項自動 |
+| `docs/security-checklist.md` | 發版的人 | 9 項發版前一定要確認的事，其中 4 項自動 |
 
 最容易被忽略的是**備援人**：至少一位同事看過一次發版流程，文件才算被驗證過。
 
@@ -38,6 +38,8 @@
 | 每次 push | `uv lock --check`、測試 |
 | 打標籤 `vX.Y.Z` | 測試要過；檢查標籤＝版本、CHANGELOG 有這一版；打包（含 Windows 離線套件，逐一比對 `uv.lock` 的 SHA256）；上傳並建立 Release |
 | 弱點檢查 | **依公司的 CI component 決定**：有就用公司的，沒有就發版前與每月在本機跑 `scripts/audit.py`。建立 CI 前先照 `ci.md` 問清楚 |
+
+畫面測試與 Windows 的換版測試不在 CI 跑（runner 沒有瀏覽器、不是 Windows），發版前在自己的電腦跑，列在發版檢查清單。
 
 一次性設定：
 

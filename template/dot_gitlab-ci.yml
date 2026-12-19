@@ -7,7 +7,10 @@
 # 套件弱點檢查（pip-audit）要連 pypi.org 的弱點資料庫，公司鏡像沒有，所以不放在 CI，
 # 發版前在自己的電腦執行，見 docs/maintain.md。
 #
-# 同事從 Releases 頁下載 ZIP，放進工具資料夾後雙擊 run.bat 就會安裝。
+# 換版與退回的測試（tests/release/test_update.ps1）要 Windows，畫面測試（tests/ui）要瀏覽器，
+# 這裡的 runner 都沒有，會顯示略過。發版前在自己的電腦跑，見 docs/maintain.md。
+#
+# 同事從 Releases 頁下載 ZIP 和 SHA256SUMS.txt，放進工具資料夾後雙擊 run.bat，核對相符就會安裝。
 # 發布步驟見 docs/maintain.md。
 #
 # 全部 job 都用同一個映像檔（UV_IMAGE），不需要從 Docker Hub 或 registry.gitlab.com 拉其他映像檔。
@@ -17,6 +20,13 @@
 #   PIP_MIRROR       公司內部 PyPI 鏡像網址（runner 連不到 pypi.org 時必填，向 IT 要）
 #   CA_BUNDLE        公司憑證，類型選 File（鏡像或 GitLab 用公司自己的憑證時才需要）
 #   UV_IMAGE         公司要用內部映像檔時改這裡
+
+# 公司有 CI/CD component（弱點掃描、程式碼掃描等）時，拿掉下面的註解，照 component 的 README 填。
+# 路徑、版本、inputs 與 stage 名稱都要問清楚，不要猜。公司沒有就刪掉這一段。
+# include:
+#   - component: $CI_SERVER_FQDN/<群組>/<專案>/<component>@<版本>
+#     inputs:
+#       stage: test
 
 workflow:
   rules:
@@ -58,6 +68,14 @@ test:
     - uv venv /tmp/venv --python 3.12
     - uv pip install --python /tmp/venv/bin/python --require-hashes -r /tmp/requirements-ci.txt
     - /tmp/venv/bin/python -m pytest -q tests
+
+# 公司的弱點掃描只讀 requirements.txt 時，拿掉註解，把產物交給 component。只列同事電腦會安裝的套件。
+# requirements:
+#   stage: test
+#   script:
+#     - uv export --project app --frozen --no-dev --no-hashes --no-emit-project --quiet --output-file requirements.txt
+#   artifacts:
+#     paths: [requirements.txt]
 
 package:
   stage: build

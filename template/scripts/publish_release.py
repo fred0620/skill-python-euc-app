@@ -56,8 +56,8 @@ def release_body(tag: str, version: str) -> dict:
     return {
         "tag_name": tag,
         "name": f"__APP_NAME__ {version}",
-        "description": (f"下載 {zip_name}，不用解壓，放進工具資料夾後雙擊 run.bat "
-                        "就會安裝，workspace 裡的資料不受影響。步驟見 docs/update-guide.md，更新內容見 CHANGELOG.md。"),
+        "description": (f"下載 {zip_name} 和 SHA256SUMS.txt，不用解壓，兩個都放進工具資料夾後雙擊 run.bat，"
+                        "核對相符就會安裝，workspace 裡的資料不受影響。步驟見 docs/update-guide.md，更新內容見 CHANGELOG.md。"),
         "assets": {"links": [
             {"name": zip_name, "url": package_url(version, zip_name), "link_type": "package"},
             {"name": "SHA256SUMS.txt", "url": package_url(version, "SHA256SUMS.txt"), "link_type": "other"},

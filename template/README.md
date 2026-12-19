@@ -39,8 +39,8 @@ app/                     發布時整包給使用者的內容
   examples/workspace/    第一次啟動時複製到 workspace 的起始資料
   user-guide.html、update-guide.html   由 docs/ 產生
 docs/                    使用手冊、換版說明、設計決策、維護手冊、發版檢查清單
-scripts/                 打包發布、CI 輔助、弱點檢查、重建手冊與示意圖
-tests/
+scripts/                 打包發布、CI 輔助、弱點檢查、畫面測試、重建手冊與示意圖
+tests/                   一般測試；ui/ 是畫面測試，release/ 是 Windows 換版測試
 .gitlab-ci.yml           測試、打包與 Release（弱點檢查見 docs/maintain.md）
 OWNER.md                 工具卡
 CHANGELOG.md             每一版改了什麼（發布時必填）

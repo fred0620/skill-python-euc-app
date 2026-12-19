@@ -23,6 +23,7 @@ my-tool/
 - **為什麼分開**：換版只要「把 app 換掉」，不用判斷哪些檔案是使用者的。備份或搬電腦只要複製 `workspace`。
 - **為什麼 `workspace` 不在發布包裡**：發布包永遠不可能帶出任何人的資料，也不會覆蓋別人的資料。
 - **為什麼 `runtime` 在工具資料夾內**：不動系統 Python、不改 PATH，刪掉整個資料夾就完全移除。資料夾搬家後 venv 會失效，啟動程式偵測到就自動重建。
+- **`.gitignore` 的規則前面加 `/`**（`/workspace/`、`/runtime/`）：寫成 `workspace/` 會把 `app/examples/workspace/` 的起始資料一起忽略，新的 clone 就少了範例。
 - **路徑集中在 `paths.py`**：啟動程式設定 `APP_HOME` 指向最外層；沒設定時（開發、測試）用 `app/` 的上一層。程式其他地方不准自己組路徑。
 - **起始資料**：放在 `app/examples/workspace/`，只在第一次建立 `workspace` 時複製一次。使用者刪掉的東西不會在下次啟動時又出現。
 
@@ -32,7 +33,7 @@ my-tool/
 
 1. 沒有指令（雙擊）時，找工具資料夾裡比目前新的 `<slug>-x.y.z.zip`，問要不要換版。
 2. 確認 `runtime/` 裡有 uv（下載時驗證 SHA256）、Python 與套件。
-3. 執行 `python -m <package>`。
+3. 執行 `python -P -m <package>`（`-P`：資料夾裡的同名 `.py` 不會被誤載入）。
 
 細節：
 
@@ -43,17 +44,22 @@ my-tool/
 
 ## 換版
 
-使用者流程：從 GitLab Release 下載 ZIP，不解壓，放進工具資料夾，雙擊 `run.bat`，按 Enter。
+使用者流程：從 GitLab Release 下載 ZIP 和 `SHA256SUMS.txt`，不解壓，放進工具資料夾，雙擊 `run.bat`，按 Enter。
 
 `launcher.ps1` 的安裝順序：
 
-1. 解壓到 `updates/`，找到裡面的 `app/`，確認版本和檔名一致。
-2. 刪掉舊的 `app.old`，把目前的 `app` 改名為 `app.old`（防毒鎖住時重試）。
-3. 把新的 `app` 移進來；失敗就把 `app.old` 改回 `app`。
-4. 覆蓋 `run.bat`、`run.sh`，刪掉 `updates/` 和 ZIP。
-5. 換成由新版的 `launcher.ps1` 繼續（新版可能有新的套件要裝）。
+1. ZIP 要和同資料夾的 `SHA256SUMS*.txt` 相符（瀏覽器重複下載的核對檔都會找，任一份相符即可），不符就不安裝。擋下載不完整、拿錯檔案、改名冒充的 ZIP。核對檔和 ZIP 來自同一個 Release 頁，擋不住能改 Release 的人；要防這一層得加簽章。
+2. 解壓到 `updates/`，找到裡面的 `app/`，確認版本和檔名一致。
+3. 原本的 `app.old` 先移到 `updates/` 暫放，再把目前的 `app` 改名為 `app.old`（防毒鎖住時重試）。
+4. 把新的 `app` 移進來；失敗就把 `app.old` 改回 `app`，暫放的舊 `app.old` 也放回去，一次失敗的更新不會弄丟可以退回的版本。
+5. 覆蓋 `run.bat`、`run.sh`，刪掉 `updates/` 和 ZIP。
+6. 換成由新版的 `launcher.ps1` 繼續（新版可能有新的套件要裝）。
 
-`run.bat rollback` 把 `app` 和 `app.old` 互換，再執行一次就換回來。
+`run.bat update --yes` 不詢問直接安裝，給批次部署與自動測試用。
+
+`run.bat rollback` 把 `app` 和 `app.old` 互換，再執行一次就換回來。上一版換不上來時（例如被其他程式開著），把目前版本放回 `app`，不會讓 `run.bat` 找不到啟動程式。
+
+換版與退回有自動測試：`tests/release/test_update.ps1`，見 `testing.md`。
 
 刻意不做的事：
 
@@ -72,7 +78,9 @@ my-tool/
 
 - Flask 只綁 127.0.0.1，瀏覽器當介面。使用者熟悉，不用裝任何東西。
 - 前端只用系統字型和純 CSS／JS，不載入外部資源。
-- 頁面每 15 秒送 heartbeat，全部關閉後程式自動結束；有背景工作時等工作完成。電腦睡眠醒來不會誤判。
+- 頁面保持一條 Server-Sent Events 連線（`/api/live`，每 5 秒保持訊號）。瀏覽器整個關掉、當掉時頁面來不及通知 `/api/bye`，但連線一定會斷，工具約 10 秒內結束。背景分頁的計時器會被瀏覽器放慢，連線不會，所以不靠 heartbeat 判斷；heartbeat 只當備援（3 分鐘逾時）。
+- 只靠 heartbeat 時，瀏覽器整個關掉要等逾時才結束，工具會一直留在背景。
+- 有背景工作時等工作完成；電腦睡眠醒來不會誤判。
 - 已開著時再啟動，用 `/api/ping` 加上資料夾路徑的雜湊判斷是不是同一份工具，只開啟原本的頁面。
 - 查本機服務時不走系統 Proxy（公司電腦常設 `HTTP_PROXY`，會讓 127.0.0.1 的檢查失敗）。
 
